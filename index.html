@@ -2,7 +2,7 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Điều khiển tường ảnh YEP</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#080602;overflow:hidden;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:#f3e6c4}
-.led{background:#000;cursor:none}.led #panel{display:none}.ctl #c{display:none}
+.led{background:#000;cursor:none}.led #panel,.live #panel,.live #c,.ctl #c{display:none}.live{background:#000;cursor:none}#frame{position:fixed;inset:0;width:100%;height:100%;border:0}
 #c{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:block}
 .ctl{overflow:auto}
 #panel{max-width:920px;margin:0 auto;padding:28px 20px}
@@ -18,19 +18,27 @@ button.on{border-color:#f7dfa5;background:#4a3a1c}button:disabled{opacity:.4;cur
 label{display:block;margin:10px 0}input[type=range]{width:100%;accent-color:#f7dfa5}
 kbd{font:600 12px Consolas,monospace;border:1px solid #6b5426;border-radius:4px;padding:1px 5px}
 .keys{color:#cbb98e;font-size:13px;margin-top:12px}
-input[type=text]{width:100%;font:inherit;color:#f3e6c4;background:#0d0a05;border:1px solid #6b5426;border-radius:7px;padding:8px 10px;margin-top:4px}
+[hidden]{display:none!important}.lock{color:#cbb98e;background:#0d0a05;border:1px solid #453719;border-radius:7px;padding:8px 10px;margin-top:4px;user-select:none;letter-spacing:2px}input[readonly]{color:#cbb98e;border-color:#453719}
+input[type=text],input[type=password]{width:100%;font:inherit;color:#f3e6c4;background:#0d0a05;border:1px solid #6b5426;border-radius:7px;padding:8px 10px;margin-top:4px}
 #src{margin-top:16px}
 </style></head><body>
 <canvas id="c"></canvas>
 <section id="panel" aria-label="Bảng điều khiển">
 <h1>Điều khiển tường ảnh YEP</h1>
-<p>Mở màn LED, kéo cửa sổ đó sang màn hình LED rồi bấm <kbd>F</kbd> trên đó để toàn màn hình. Giữ cửa sổ này ở laptop.</p>
+<p>Mở màn LED và bấm <kbd>F</kbd> trên đó để toàn màn hình. Có màn hình thứ hai thì kéo sang trước khi bấm. Nếu bắt cửa sổ bằng OBS/vMix thì <b>đừng thu nhỏ</b> màn LED, chỉ để cửa sổ khác đè lên.</p>
 <div class="cols"><div>
 <canvas id="view" width="640" height="360" aria-label="Hình đang chiếu trên LED"></canvas>
 <div id="stat" role="status"></div>
-<div id="src"><label>Link folder Google Drive<input type="text" id="link" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/drive/folders/..."></label>
-<label>API key<input type="text" id="key" autocomplete="off" spellcheck="false" placeholder="AIza..."></label>
-<div class="row"><button class="main" id="bDrive">Kết nối Drive</button><button id="bCopy">Chép link cài sẵn</button></div>
+<div id="src">
+<div id="srcNone" class="row"><button class="main" id="bEdit">Điền link Drive</button></div>
+<div id="srcForm" hidden><label>Link folder Google Drive<input type="text" id="link" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/drive/folders/..."></label>
+<label>API key<input type="password" id="key" autocomplete="new-password" placeholder="Dán API key vào đây"></label>
+<div class="row"><button class="main" id="bSave">Lưu lại</button><button id="bCancel">Hủy</button></div>
+<div class="row"><button id="bForget">Xóa link và key khỏi máy này</button></div></div>
+<div id="srcSaved" hidden><label>Link folder Google Drive (đã khóa)<input type="text" id="linkS" readonly></label>
+<div>API key (đã khóa)<div class="lock">******</div></div>
+<div class="row" style="margin-top:10px"><button id="bDrive">Kết nối lại</button><button id="bEdit2">Sửa link hoặc key</button></div>
+<div class="row"><button id="bCopy">Chép link cài sẵn</button><button id="bObs">Chép link cho OBS</button></div></div>
 <div class="row"><button id="bNow" data-need>Kiểm tra ảnh mới ngay</button><button id="bFlush" data-need>Đưa hết ảnh chờ lên</button></div>
 <div class="row"><button id="bDir">Dự phòng: ảnh trên máy hoặc USB</button></div></div>
 </div><div>
@@ -52,7 +60,7 @@ input[type=text]{width:100%;font:inherit;color:#f3e6c4;background:#0d0a05;border
 </div></div></section>
 <script>
 'use strict';
-const LED=location.hash=='#led';document.body.className=LED?'led':'ctl';
+const LED=location.hash=='#led',LIVE=location.hash.startsWith('#live');document.body.className=LED?'led':LIVE?'live':'ctl';
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
 const GOLD='#f7dfa5',TH=192;
 let W=0,H=0,T=0,quality=1; // T: đồng hồ riêng (giây)
@@ -303,26 +311,30 @@ let prev=0,sentAt=-9,snapAt=-9;
 let fSum=0,fT=[],tried=0,settled=false;
 function watchSpeed(ms){if(settled||mode!='build'||ms>600||T<5)return;fSum+=ms;fT.push(ms);if(fT.length<120&&fSum<6000)return;const avg=fT.sort((a,b)=>a-b)[fT.length>>1];fSum=0;fT=[]; // trung vị, bỏ qua các lần khựng lẻ
  if(tried&&avg>tried*.9){quality=quality<.6?.667:1;settled=true;resize()}else if(avg>24&&quality>.6){tried=avg;quality=quality==1?.667:.5;resize()}else tried=0}
-function frame(n){watchSpeed(n-prev);step(Math.min(.1,(n-prev)/1000));prev=n;draw();if(T-sentAt>.25){sentAt=T;status()}requestAnimationFrame(frame)}
-function status(){tell({status:{n:photos.length,wait:waiting(),gap:fast?0:gap(),mode,stage,auto,paused,isDemo,quality,left:stage<2?lay.cells.length-photos.length:0}});
+function frame(n){watchSpeed(n-prev);step(Math.min(.1,(n-prev)/1000));prev=n;covered=false;draw();if(T-sentAt>.25){sentAt=T;status()}requestAnimationFrame(frame)}
+function backup(){const now=performance.now();if(now-prev<350)return;let el=Math.min(3000,now-prev)/1000;prev=now;covered=true;while(el>0){step(Math.min(.1,el));el-=.1}if(now-drawnAt>500){drawnAt=now;draw()}if(T-sentAt>.25){sentAt=T;status()}}
+let covered=false,drawnAt=0;
+function status(){tell({status:{covered,n:photos.length,wait:waiting(),gap:fast?0:gap(),mode,stage,auto,paused,isDemo,quality,left:stage<2?lay.cells.length-photos.length:0}});
  if(T-snapAt>.5){snapAt=T;createImageBitmap(cv,{resizeWidth:640,resizeHeight:360}).then(b=>tell({snap:b})).catch(()=>{})}}
 function startLed(){document.title='Màn LED YEP';resize();reset();numFont.load().then(()=>{document.fonts.add(numFont);makeDigits()});
  const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});awake();document.addEventListener('visibilitychange',()=>document.visibilityState=='visible'&&awake());addEventListener('resize',resize);
  addEventListener('message',e=>{if(e.source==boss&&e.data?.yep&&Object.hasOwn(CMD,e.data.cmd))CMD[e.data.cmd](e.data)});
  const full=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
  addEventListener('keydown',e=>{if(e.repeat)return;if(e.key.toLowerCase()=='f')full();else if(e.key.length==1){e.preventDefault();tell({key:e.key.toLowerCase()})}});addEventListener('dblclick',full);
- requestAnimationFrame(n=>{prev=n;frame(n)});tell({hello:1})}
+ requestAnimationFrame(n=>{prev=n;frame(n)});
+ try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'])));w.onmessage=backup}catch(e){setInterval(backup,250)}
+ tell({hello:1})}
 
 /* ---------- cửa sổ điều khiển ---------- */
-function startCtl(){let led=null,st=null,seen=-1e9,src=null,scanning=false,note='',nextScan=0;const shown=new Set();
+function startCtl(){let led=null,st=null,seen=-1e9,src=null,scanning=false,note='',nextScan=0,bc=null,far=null,farAt=-1e9;const shown=new Set();
  const sent=new Map(),hidden=new Set(),bad=new Map();
  const send=(cmd,x)=>led&&led.postMessage({yep:1,cmd,...x},'*'),live=()=>led&&!led.closed&&performance.now()-seen<4000;
- function show(){const on=!!live(),l=[];document.querySelectorAll('[data-need]').forEach(b=>b.disabled=!on);
-  $('bOpen').textContent=on?'Màn LED đang mở':'Mở màn LED';$('bOpen').disabled=on;$('holdV').textContent=$('hold').value.replace('.',',');for(const k of['vol','bgm','fx'])$(k+'V').textContent=$(k).value;$('bMusic').textContent=wantMusic?'Tắt nhạc nền':'Bật nhạc nền';$('everyV').textContent=$('every').value;
-  if(!on)l.push(st?'Mất kết nối với màn LED. Kiểm tra cửa sổ LED có bị đóng hoặc thu nhỏ không.':'Chưa mở màn LED');
+ function show(){const rm=remote();if(rm)st=far.st;const on=!!live()||rm,l=[];document.querySelectorAll('[data-need]').forEach(b=>b.disabled=!on);
+  $('bOpen').textContent=rm?'Đang điều khiển màn LED trong OBS':on?'Màn LED đang mở':'Mở màn LED';$('bOpen').disabled=on;$('holdV').textContent=$('hold').value.replace('.',',');for(const k of['vol','bgm','fx'])$(k+'V').textContent=$(k).value;$('bMusic').textContent=(rm?far.wantMusic:wantMusic)?'Tắt nhạc nền':'Bật nhạc nền';$('everyV').textContent=$('every').value;
+  if(!on)l.push(st?'Mất kết nối với màn LED. Có thể cửa sổ LED đã bị đóng.':'Chưa mở màn LED');
   else if(st){l.push(`Đã lên tường: ${st.n} ảnh`,`Đang chờ: ${st.wait} ảnh${st.wait>1&&st.gap?`, khoảng ${Math.round(st.gap)} giây một ảnh`:''}`,st.mode=='final'?'Đang hiện: màn mở logo':st.mode=='count'?'Đang đếm ngược':`Đang ghép: ${NAMES[st.stage]}${st.auto&&st.left>0?`, còn ${st.left} ảnh nữa thì đủ hình`:''}`);
    document.querySelectorAll('[data-stage]').forEach(b=>b.classList.toggle('on',st.mode=='build'&&+b.dataset.stage==st.stage));$('bAuto').classList.toggle('on',st.auto);$('bPause').textContent=st.paused?'Chạy tiếp':'Tạm dừng'}
-  if(on&&st?.quality<1)l.push('Máy chạy nặng, đã tự giảm độ nét');if(note)l.push(note);if(on&&src?.every>60000&&!scanning){const x=Math.max(0,nextScan-performance.now())/1000;l.push(x>60?`Lần kiểm tra tới: ${Math.ceil(x/60)} phút nữa`:`Lần kiểm tra tới: ${Math.ceil(x)} giây nữa`)}const lost=[...bad].filter(b=>b[1]>=1&&!sent.has(b[0])).map(b=>b[0]);if(lost.length)l.push('Chưa tải được, vẫn đang thử lại: '+lost.join(', '));
+  if(on&&st?.covered)l.push('Màn LED đang bị che kín hoặc thu nhỏ. Ảnh và nhạc vẫn chạy, nhưng hình đưa sang OBS/vMix có thể đứng.');if(on&&st?.quality<1)l.push('Máy chạy nặng, đã tự giảm độ nét');if(rm)l.splice(0,l.length,...far.lines,...(note&&!note.includes('Mở màn LED')?[note]:[]));else if(note)l.push(note);if(on&&!rm&&src?.every>60000&&!scanning){const x=Math.max(0,nextScan-performance.now())/1000;l.push(x>60?`Lần kiểm tra tới: ${Math.ceil(x/60)} phút nữa`:`Lần kiểm tra tới: ${Math.ceil(x)} giây nữa`)}const lost=[...bad].filter(b=>b[1]>=1&&!sent.has(b[0])).map(b=>b[0]);if(lost.length)l.push('Chưa tải được, vẫn đang thử lại: '+lost.join(', '));
   $('stat').replaceChildren(...l.map(t=>{const d=document.createElement('div');d.textContent=t;return d}))}
  addEventListener('message',e=>{const m=e.data;if(!m?.yep||!e.source||(e.source!=led&&live()))return;led=e.source;seen=performance.now();
   if(m.hello){send('hold',{n:+$('hold').value});send('every',{n:+$('every').value});if(sent.size)send('files',{list:[...sent].filter(f=>!hidden.has(f[0])).map(([name,f])=>({...f,name,direct:shown.has(name)}))})}
@@ -365,26 +377,51 @@ function startCtl(){let led=null,st=null,seen=-1e9,src=null,scanning=false,note=
  // Chrome chỉ cho phát tiếng sau một lần bấm: mọi cú bấm trên bảng này đều đánh thức âm thanh
  for(const k of['pointerdown','keydown'])addEventListener(k,()=>{if(live()||ac){audio();music()}},true);
  $('pick').onchange=async()=>{const f=$('pick').files[0];if(!f)return;audio();try{const buf=await ac.decodeAudioData(await f.arrayBuffer());stopMusic();song={buf};wantMusic=true;music();note='Nhạc nền: '+f.name}catch(e){note='Không mở được file nhạc này'}$('pick').value='';show()};
+ let creds=null;
+ const form=(id=creds?'srcSaved':'srcNone')=>{for(const k of['srcNone','srcForm','srcSaved'])$(k).hidden=k!=id;$('linkS').value=creds?.link||''};
+ const keep=()=>{try{localStorage.yep=JSON.stringify({f:creds.link,k:creds.key})}catch(e){}};
+ for(const k of['copy','cut','dragstart'])$('key').addEventListener(k,e=>e.preventDefault());
+ $('srcForm').addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.tagName=='INPUT')act.save()});
  const act={open(){if(live())return;const w=window.open(location.href.split('#')[0]+'#led','yepled','popup,width=1280,height=720');if(w){led=w;seen=performance.now();audio();music()}else{note='Trình duyệt đang chặn cửa sổ mới. Hãy cho phép pop-up rồi bấm lại.';show()}},
   async dir(){if(!window.showDirectoryPicker){note='Hãy mở trang này bằng Chrome hoặc Edge';return show()}try{await watch(local(await showDirectoryPicker()))}catch(e){if(e.name!='AbortError'){note='Không mở được folder';show()}}},
-  drive(){const id=folderId($('link').value),key=$('key').value.trim();if(!id||!key){note=!id?'Link folder Drive chưa đúng':'Chưa nhập API key';return show()}try{localStorage.yep=JSON.stringify({f:$('link').value.trim(),k:key})}catch(e){}watch(drive(id,key));if(!live()){note='Đã nhận link Drive. Bấm "Mở màn LED" để bắt đầu.';show()}},
-  async copy(){const id=folderId($('link').value),key=$('key').value.trim();if(!id||!key){note='Nhập link folder và API key trước';return show()}try{await navigator.clipboard.writeText(location.href.split('#')[0]+'#'+new URLSearchParams({f:id,k:key}));note='Đã chép link. Mở link này trên máy nhà hàng là có sẵn cài đặt.'}catch(e){note='Trình duyệt không cho chép link'}show()},
+  // Sau khi lưu, key chỉ nằm trong biến này, không còn trong ô nhập nên không bôi đen hay chép ra được
+  edit(){$('link').value=creds?.link||'';$('key').value='';form('srcForm');$('link').focus()},
+  cancel(){$('key').value='';form()},
+  save(){const link=$('link').value.trim(),key=$('key').value.trim();if(!folderId(link)||!key){note=!folderId(link)?'Link folder Drive chưa đúng':'Chưa dán API key';return show()}$('key').value='';creds={link,key};run('drive',creds);keep();form();show()},
+  forget(){if(!confirm('Xóa link Drive và API key khỏi máy này? Ảnh đã lên LED vẫn giữ nguyên.'))return;creds=null;$('link').value=$('key').value='';try{localStorage.removeItem('yep')}catch(e){}if(src?.id.startsWith('drive:'))src=null;note='Đã xóa link và key khỏi máy này';form();show()},
+  drive(c=creds){if(!c)return;creds=c;keep();form();watch(drive(folderId(c.link),c.key));if(!live()){note='Đã lưu link Drive. Bấm "Mở màn LED" để bắt đầu.';show()}},
+  copy(){return act.link('')},obs(){return act.link('live&')},
+  async link(pre){if(!creds)return;if(!confirm('Link này chứa API key, ai có link đều xem được key. Chỉ gửi cho người trong ekip. Chép link?'))return;const id=folderId(creds.link),key=creds.key;try{await navigator.clipboard.writeText(location.href.split('#')[0]+'#'+pre+new URLSearchParams({f:id,k:key}));note=pre?'Đã chép link cho OBS. Dán vào ô URL của Browser Source, cỡ 1920 x 1080.':'Đã chép link. Mở link này trên máy nhà hàng là có sẵn cài đặt.'}catch(e){note='Trình duyệt không cho chép link'}show()},
   music(){audio();wantMusic=!wantMusic;wantMusic?music():stopMusic();show()},pick(){$('pick').click()},
   now(){if(!src){note='Chưa kết nối Drive';return show()}scan(true)},flush:()=>send('flush'),
   sound(){if(cur)return hush();play();$('bSound').textContent='Dừng âm thanh'},
-  reset(){if(!confirm('Xóa hết ảnh trên LED và bắt đầu lại?'))return;const s=src;forget();send('reset');hush();if(s)watch(s)},
-  demo(){if(st&&!st.isDemo&&st.n&&!confirm('Chạy demo sẽ xóa ảnh thật đang có trên LED. Vẫn chạy?'))return;forget();hush();send('demo')},
+  reset(){if(!LIVE&&!confirm('Xóa hết ảnh trên LED và bắt đầu lại?'))return;const s=src;forget();send('reset');hush();if(s)watch(s)},
+  demo(){if(!LIVE&&st&&!st.isDemo&&st.n&&!confirm('Chạy demo sẽ xóa ảnh thật đang có trên LED. Vẫn chạy?'))return;forget();hush();send('demo')},
   final(){audio();send('final')},auto:()=>send('auto'),pause:()=>send('pause'),hide:()=>send('hide'),stage(n){hush();send('stage',{n})}};
- for(const[id,k]of[['bOpen','open'],['bDir','dir'],['bDrive','drive'],['bCopy','copy'],['bSound','sound'],['bMusic','music'],['bPick','pick'],['bNow','now'],['bFlush','flush'],['bReset','reset'],['bDemo','demo'],['bFinal','final'],['bAuto','auto'],['bPause','pause'],['bHide','hide']])$(id).onclick=()=>act[k]();
- document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>act.stage(+b.dataset.stage));
+ try{bc=new BroadcastChannel('yep-led')}catch(e){}
+ const remote=()=>!LIVE&&!live()&&performance.now()-farAt<4000,SL=['hold','every','bgm','fx','vol'];
+ function run(k,n){if(!remote()||['open','copy','obs','edit','save','cancel','forget'].includes(k))return act[k](n);
+  if(k=='dir'||k=='pick'){note='Khi chạy trong OBS thì không chọn được file trên máy';return show()}
+  if((k=='reset'||k=='demo')&&!confirm(k=='reset'?'Xóa hết ảnh trên LED và bắt đầu lại?':'Chạy demo sẽ xóa ảnh đang có trên LED. Vẫn chạy?'))return;
+  bc.postMessage({run:k,n:k=='drive'?n||creds:n})}
+ if(bc)bc.onmessage=e=>{const m=e.data;if(LIVE){if(m.run&&Object.hasOwn(act,m.run))act[m.run](m.n);else if(SL.includes(m.set)){$(m.set).value=m.v;$(m.set).oninput()}}
+  else if(m.far){far=m;farAt=performance.now();if(remote()){for(const q of SL)if(document.activeElement!=$(q))$(q).value=m.sl[q];show();const im=new Image();im.onload=()=>$('view').getContext('2d').drawImage(im,0,0);im.src=m.pic}}};
+ if(LIVE&&bc)setInterval(()=>{let pic='';try{pic=$('view').toDataURL('image/jpeg',.6)}catch(e){}bc.postMessage({far:1,st,lines:[...$('stat').children].map(d=>d.textContent),pic,wantMusic,sl:Object.fromEntries(SL.map(q=>[q,$(q).value]))})},1000);
+ for(const[id,k]of[['bOpen','open'],['bDir','dir'],['bDrive','drive'],['bEdit','edit'],['bEdit2','edit'],['bSave','save'],['bCancel','cancel'],['bForget','forget'],['bCopy','copy'],['bObs','obs'],['bSound','sound'],['bMusic','music'],['bPick','pick'],['bNow','now'],['bFlush','flush'],['bReset','reset'],['bDemo','demo'],['bFinal','final'],['bAuto','auto'],['bPause','pause'],['bHide','hide']])$(id).onclick=()=>run(k);
+ document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>run('stage',+b.dataset.stage));
  document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.blur()));
- $('hold').oninput=()=>{send('hold',{n:+$('hold').value});show()};
- $('every').oninput=()=>{send('every',{n:+$('every').value});show()};
- for(const[k,q]of[['vol',1],['fx',1],['bgm',.6]])$(k).oninput=()=>{const n={vol,fx,bgm}[k];if(n)n.gain.value=$(k).value/100*q;show()};
- const press=k=>{if(k==' ')act.final();else if(['1','2','3'].includes(k))act.stage(+k-1);else if(k=='a')act.auto();else if(k=='p')act.pause();else if(k=='x')act.hide();else if(k=='m')act.music()};
- addEventListener('keydown',e=>{if(e.target.type=='text'||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!live())return;if(e.key==' '){if(document.activeElement.tagName=='BUTTON')return;e.preventDefault()}press(e.key.toLowerCase())});
- const h=new URLSearchParams(location.hash.slice(1));let saved={};try{saved=JSON.parse(localStorage.yep||'{}')}catch(e){}
- $('link').value=h.get('f')||saved.f||'';$('key').value=h.get('k')||saved.k||'';if(h.get('f')&&h.get('k'))act.drive();
+ const far_=k=>{if(remote())bc.postMessage({set:k,v:$(k).value})};
+ $('hold').oninput=()=>{far_('hold');send('hold',{n:+$('hold').value});show()};
+ $('every').oninput=()=>{far_('every');send('every',{n:+$('every').value});show()};
+ for(const[k,q]of[['vol',1],['fx',1],['bgm',.6]])$(k).oninput=()=>{const n={vol,fx,bgm}[k];if(n)n.gain.value=$(k).value/100*q;far_(k);show()};
+ const press=k=>{const m={' ':'final',a:'auto',p:'pause',x:'hide',m:'music'}[k];if(m)run(m);else if(['1','2','3'].includes(k))run('stage',+k-1)};
+ addEventListener('keydown',e=>{if(/text|password/.test(e.target.type)||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!(live()||remote()))return;if(e.key==' '){if(document.activeElement.tagName=='BUTTON')return;e.preventDefault()}press(e.key.toLowerCase())});
+ const h=new URLSearchParams(location.hash.slice(1).replace(/^live&?/,''));let saved={};try{saved=JSON.parse(localStorage.yep||'{}')}catch(e){}
+ if(LIVE){const f=document.createElement('iframe');f.id='frame';f.allow='autoplay; fullscreen';f.src=location.href.split('#')[0]+'#led';document.body.append(f);led=f.contentWindow;seen=performance.now();audio();music();document.title='Màn LED YEP (OBS)'}
+ const c0=h.get('f')&&h.get('k')?{link:h.get('f').includes('/')?h.get('f'):'https://drive.google.com/drive/folders/'+h.get('f'),key:h.get('k')}:saved.f&&saved.k?{link:saved.f,key:saved.k}:null;
+ // Giấu key khỏi thanh địa chỉ ngay sau khi đọc
+ if(!LIVE&&h.get('k'))history.replaceState(null,'',location.href.split('#')[0]);
+ if(c0&&folderId(c0.link))act.drive(c0);else form();
  setInterval(()=>scan(),1000);setInterval(()=>{show();if(led?.closed)stopMusic()},1000);show();return{watch,scan,act,local,drive,get led(){return led}}}
 if(LED)startLed();else window.ctl=startCtl();
 </script></body></html>
