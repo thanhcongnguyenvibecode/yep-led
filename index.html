@@ -300,8 +300,8 @@ const CMD={demo:()=>demo(),stage:m=>setStage(m.n,true),auto(){auto=true;if(mode!
 function step(dt){T+=dt;update()}
 let prev=0,sentAt=-9,snapAt=-9;
 // Máy yếu: tự hạ độ nét khi không kịp vẽ; nếu hạ mà không nhanh hơn thì trả lại
-let fSum=0,fN=0,tried=0,settled=false;
-function watchSpeed(ms){if(settled||mode!='build'||ms>600)return;fSum+=ms;if(++fN<90&&fSum<6000)return;const avg=fSum/fN;fSum=fN=0;
+let fSum=0,fT=[],tried=0,settled=false;
+function watchSpeed(ms){if(settled||mode!='build'||ms>600||T<5)return;fSum+=ms;fT.push(ms);if(fT.length<120&&fSum<6000)return;const avg=fT.sort((a,b)=>a-b)[fT.length>>1];fSum=0;fT=[]; // trung vị, bỏ qua các lần khựng lẻ
  if(tried&&avg>tried*.9){quality=quality<.6?.667:1;settled=true;resize()}else if(avg>24&&quality>.6){tried=avg;quality=quality==1?.667:.5;resize()}else tried=0}
 function frame(n){watchSpeed(n-prev);step(Math.min(.1,(n-prev)/1000));prev=n;draw();if(T-sentAt>.25){sentAt=T;status()}requestAnimationFrame(frame)}
 function status(){tell({status:{n:photos.length,wait:waiting(),gap:fast?0:gap(),mode,stage,auto,paused,isDemo,quality,left:stage<2?lay.cells.length-photos.length:0}});
