@@ -46,7 +46,9 @@ input[type=text],input[type=password]{width:100%;font:inherit;color:#f3e6c4;back
 <div class="row"><button id="bDemo" data-need>Chạy demo 200 ảnh</button><button id="bReset" data-need>Xóa hết, làm lại</button></div>
 <div class="row" style="margin-top:20px"><button data-stage="0" data-need>2027</button><button data-stage="1" data-need>MONT</button><button data-stage="2" data-need>Logo</button></div>
 <div class="row"><button id="bAuto" data-need>Tự động chuyển hình</button></div>
-<div class="row"><button class="main" id="bFinal" data-need>Đếm ngược, mở logo</button></div>
+<div class="row"><button class="main" id="bFinal" data-need>Đếm ngược, mở backled</button></div>
+<div class="row"><button id="bShow" data-need>Hiện backled ngay</button><button id="bBack" data-need>Chọn file backled</button></div>
+<input type="file" id="backFile" accept="image/*,video/*" hidden>
 <div class="row"><button id="bPause" data-need>Tạm dừng</button><button id="bHide" data-need>Gỡ ảnh mới nhất</button></div>
 <label>Mỗi ảnh hiện to: <span id="holdV"></span> giây<input id="hold" type="range" min="2" max="8" step="0.5" value="4"></label>
 <label>Đội media đổ ảnh mỗi: <span id="everyV"></span> phút<input id="every" type="range" min="5" max="30" step="1" value="15"></label>
@@ -57,7 +59,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;color:#f3e6c4;back
 <label>Âm lượng đếm ngược: <span id="volV"></span>%<input id="vol" type="range" min="0" max="100" step="5" value="90"></label>
 <label>Chỉnh lệch tiếng: <span id="syncV"></span><input id="sync" type="range" min="-300" max="300" step="10" value="0"></label>
 <div class="row"><button id="bSound">Nghe thử đếm ngược</button></div>
-<div class="keys"><kbd>Space</kbd> mở logo · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> chọn hình · <kbd>A</kbd> tự động · <kbd>P</kbd> tạm dừng · <kbd>X</kbd> gỡ ảnh · <kbd>M</kbd> nhạc nền</div>
+<div class="keys"><kbd>Space</kbd> đếm ngược · <kbd>B</kbd> hiện backled · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> chọn hình · <kbd>A</kbd> tự động · <kbd>P</kbd> tạm dừng · <kbd>X</kbd> gỡ ảnh · <kbd>M</kbd> nhạc nền</div>
 </div></div></section>
 <script>
 'use strict';
@@ -93,12 +95,9 @@ function logoLayout(need){const hh=Math.min(H*.82,W*.8*LH/LW),y0=(H-hh)/2,ps=log
 const main=()=>({x:W*.06,y:H*.1,w:W*.88,h:H*.8});
 const CAPS=[41,116],STEPS=Array.from({length:20},(_,k)=>Math.round(150*1.12**k));
 const stepFor=n=>STEPS.find(s=>s>n)||Math.ceil(n*1.3);
-const finalBox=()=>{const hh=Math.min(H*.56,W*.62*LH/LW),top=H*.09,ww=Math.min(W*.56,H*1.15);return{hh,top,ww,wy:top+hh+H*.06,wh:ww*.171}};
-// Ô nằm sau chữ Mont Realty chỉ nhận ảnh lặp, để không khách nào bị che
-function wallLayout(n){const need=Math.max(n,120),q=finalBox();for(let c=4;;c++){
+function wallLayout(n){const need=Math.max(n,120);for(let c=4;;c++){
  const s=W/c,r=Math.ceil(H/s),y0=(H-r*s)/2,cells=[];for(let j=0;j<r;j++)for(let i=0;i<c;i++)cells.push({x:(i+.5)*s,y:y0+(j+.5)*s,s});
- const hid=k=>{const e=cells[k];return Math.abs(e.x-W/2)<q.ww/2+s*.3&&e.y>q.wy-s*.3&&e.y<q.wy+q.wh+s*.3},o=shuffle(cells.length,4),free=o.filter(k=>!hid(k));
- if(free.length>=need)return{cells,extra:[],clip:null,order:[...free,...o.filter(hid)]}}}
+ if(cells.length>=need)return{cells,extra:[],clip:null,order:shuffle(cells.length,4)}}}
 const makeLayout=()=>mode=='final'?wallLayout(photos.length):stage==0?pixel(word(D,'2027'),main(),1):stage==1?pixel(word(L,'MONT'),main(),2):logoLayout(stepFor(photos.length));
 
 /* ---------- trạng thái ---------- */
@@ -117,9 +116,11 @@ function relayout(d=1.4,spread=.9){if(mode=='count')return;lay=makeLayout();layS
 function fillDups(){const n=photos.length,c=lay.cells.length,old=dups;dups=[];if(!n)return;
  for(let k=n;k<c;k++){const prev=old.find(t=>t.k==k);if(prev&&photos.includes(prev.p)){dups.push(prev);continue}
   const cell=lay.cells[lay.order[k]],t={k,p:photos[(k*7+3)%n]};go(t,{...cell,a:1},Math.hypot(cell.x-W/2,cell.y-H/2)/W*.3,2,.12,.3);t.f={x:W/2,y:H/2,s:cell.s*.4,a:0};dups.push(t)}}
-function setStage(s,manual){edgeAt=0;if(manual)auto=false;if(spot)endSpot();mode='build';stage=s;celebrate=0;relayout();nextAt=T+2.2}
+function setStage(s,manual){hideSharp();if(back?.video)back.el.pause();edgeAt=0;if(manual)auto=false;if(spot)endSpot();mode='build';stage=s;celebrate=0;relayout();nextAt=T+2.2}
 function startFinal(m){if(mode!='build')return;if(spot)endSpot();celebrate=0;photos.forEach(p=>p.cf=p.to?pose(p):{x:W/2,y:H/2,s:10,a:0});syncAt=m?.at||Date.now()+100;countAt=T+(syncAt-Date.now())/1000;mode='count';tell({counting:m?.id})}
-let syncAt=0;
+let syncAt=0,backOn=false;
+// Hiện backled ngay, không đếm ngược
+function showBack(){if(mode!='build')return;if(spot)endSpot();celebrate=0;mode='final';finalAt=T-LOGO_AT;backOn=false;confetti=[]}
 // Trong lúc đếm ngược, đồng hồ hình bám giờ thật nên khựng máy cũng không trễ dần so với tiếng
 const syncStep=()=>{if(!syncAt)return 0;const want=countAt+(Date.now()-syncAt)/1000;if(mode=='build'||want-countAt>BOOM+LOGO_AT+6){syncAt=0;return 0}return want-T};
 function endSpot(){for(const p of spot.ps){p.spotting=false;p.big?.close?.();p.big=null}
@@ -145,8 +146,8 @@ function take(){const room=auto?cap()-photos.length:Infinity;
 function drop(ps,wait){ps.forEach(p=>{add(p);p.big?.close?.();p.big=null;p.to=null});if(stage==2&&photos.length>lay.cells.length)relayout();else ps.forEach((p,i)=>place(photos.indexOf(p),i*.1,1));nextAt=T+wait;tell({sfx:'land'})}
 function update(){
  pump();
- if(mode=='count'){if(T-countAt>=BOOM){mode='final';finalAt=countAt+BOOM;confetti=[];photos.forEach(p=>Object.assign(p,{f:p.to={x:W/2,y:H/2,s:W*.02,a:1},t0:T-9,d:1,arc:0,spin:0}));relayout(2)}return}
- if(mode=='final'){if(ready.length&&(!inbox.length&&!preparing||T-mergeAt>6)){mergeAt=T;for(const p of ready.splice(0)){add(p);p.big?.close?.();p.big=null;p.to=null}
+ if(mode=='count'){if(T-countAt>=BOOM){mode='final';backOn=false;finalAt=countAt+BOOM;confetti=[];photos.forEach(p=>Object.assign(p,{f:p.to={x:W/2,y:H/2,s:W*.02,a:1},t0:T-9,d:1,arc:0,spin:0}));relayout(2)}return}
+ if(mode=='final'){if(!backOn&&T-finalAt>=LOGO_AT-.05){backOn=true;if(back?.video){back.el.currentTime=0;back.el.play().catch(()=>{})}}if(ready.length&&(!inbox.length&&!preparing||T-mergeAt>6)){mergeAt=T;for(const p of ready.splice(0)){add(p);p.big?.close?.();p.big=null;p.to=null}
    if(photos.length>lay.cells.length)relayout();else{photos.forEach((p,i)=>{if(!p.to)place(i,.2,1.4)});fillDups()}}
   if(!confetti.length&&T-finalAt>LOGO_AT){const r=rng(5);confetti=Array.from({length:240},()=>({x:r()*W,v:H*(.1+r()*.16),y:-r()*H*.9,w:W*(.003+r()*.004),p:r()*7,q:2+r()*4}))}return}
  if(spot){if(T-spot.t0>spot.d+.6)endSpot();return}
@@ -173,7 +174,7 @@ async function pump(){if(preparing||ready.length>=(mode=='final'?60:6)||!inbox.l
  }catch(e){if(it.seed==null){files.delete(it.name);tell({bad:it.name})}}
  preparing=false}
 let files=new Set(),isDemo=false;
-function reset(){photos=[];ready=[];inbox=[];dups=[];spot=null;celebrate=0;takes=0;stage=0;mode='build';auto=true;paused=false;fast=false;isDemo=false;edgeAt=0;files=new Set();lay=makeLayout();laySet=T;nextAt=T+.5;dueAt=0;lastShow=T}
+function reset(){hideSharp();photos=[];ready=[];inbox=[];dups=[];spot=null;celebrate=0;takes=0;stage=0;mode='build';auto=true;paused=false;fast=false;isDemo=false;edgeAt=0;files=new Set();lay=makeLayout();laySet=T;nextAt=T+.5;dueAt=0;lastShow=T}
 function addFiles(list){if(isDemo)reset();const fresh=list.filter(f=>!files.has(f.name));if(!fresh.length)return;for(const f of fresh){files.add(f.name);inbox.push(f)}batchAt=T;dueAt=0;if(!spot)nextAt=Math.min(nextAt,T+1)}
 function flush(){for(const f of[...inbox,...ready,loadingItem])if(f)f.direct=true;dueAt=0;if(!spot)nextAt=T}
 function removeName(n){files.delete(n);inbox=inbox.filter(f=>f.name!=n);ready=ready.filter(f=>f.name!=n);const p=photos.find(p=>p.name==n);if(p)removePhoto(p)}
@@ -195,46 +196,57 @@ function drawDemo(seed){const r=rng(seed*977),q=r(),n=q<.5?1:q<.72?2:q<.9?4:7,w=
  return c}
 
 /* ---------- vẽ ---------- */
-let bg,shade;const seq=[];
+let bg;const seq=[];
 function sprite(l,dark){const c=mk(96,96),x=c.getContext('2d'),q=x.createLinearGradient(10,0,80,96);q.addColorStop(0,`hsl(42 ${dark?55:82}% ${l+(dark?3:16)}%)`);q.addColorStop(.5,`hsl(39 ${dark?60:76}% ${l}%)`);q.addColorStop(1,`hsl(34 ${dark?60:80}% ${l*.62}%)`);x.fillStyle=q;x.beginPath();x.roundRect(3,3,90,90,12);x.fill();return c}
 for(let i=0;i<8;i++)seq.push(sprite(34+i*5));const darkSeq=[0,1,2,3].map(i=>sprite(4+i*1.4,true));
 function resize(){const w=Math.min(innerWidth,innerHeight*16/9);W=cv.width=Math.max(320,Math.round(Math.min(1920,w*devicePixelRatio)*quality));H=cv.height=Math.round(W*9/16);cv.style.width=w+'px';cv.style.height=w*9/16+'px';
  bg=mk(W,H);const x=bg.getContext('2d'),r=rng(8),s=W/64;x.fillStyle='#080602';x.fillRect(0,0,W,H);for(let j=0;j<H;j+=s)for(let i=0;i<W;i+=s)x.drawImage(darkSeq[r()*4|0],i,j,s,s);
  const v=x.createRadialGradient(W/2,H*.45,H*.2,W/2,H*.45,W*.62);v.addColorStop(0,'#08060200');v.addColorStop(1,'#080602d0');x.fillStyle=v;x.fillRect(0,0,W,H);
- shade=mk(W/2|0,H/2|0);glow=null;if(numFont.status=='loaded')makeDigits();if(lay){if(spot)endSpot();relayout(.5,0)}}
+ tempBack=null;if(numFont.status=='loaded')makeDigits();if(lay){if(spot)endSpot();relayout(.5,0)}}
 function twinkle(){const s=W/64;for(let i=0;i<46;i++){const t=T*.22+i*.618,n=Math.floor(t),u=t-n,r=rng(n*97+i*7919);r();const x=(r()*64|0)*s,y=(r()*36|0)*s;g.globalAlpha=Math.sin(Math.PI*u)*.5;g.drawImage(seq[4],x,y,s,s)}g.globalAlpha=1}
 function sequins(l,a,all){if(!l||a<=0)return;g.save();if(l.clip)g.clip(l.clip);g.globalAlpha=a;
  const sweep=(T-flash)/1.6;const d=(c,i)=>{let b=3+2.6*Math.sin(T*.9+i*2.4+c.x*.01)+Math.sin(T*.31+i*5.1);const k=((T*.12+i*.618)%1);if(k<.012)b=7;g.drawImage(seq[clamp(b|0,0,7)],c.x-c.s/2,c.y-c.s/2,c.s,c.s)};
  if(all)l.cells.forEach(d);l.extra.forEach((c,i)=>d(c,i+500));g.restore()}
 function tile(p,t,settledOnly){const q=pose(t);if(q.a<.01)return;g.globalAlpha=q.a;if(q.r){g.save();g.translate(q.x,q.y);g.rotate(q.r);g.drawImage(p.thumb,-q.s/2,-q.s/2,q.s,q.s);g.restore()}else g.drawImage(p.thumb,q.x-q.s/2,q.y-q.s/2,q.s,q.s)}
-function wordmark(cx,y,w,a){if(!wm.complete||!wm.width||a<=0)return;g.globalAlpha=a;g.drawImage(wm,cx-w/2,y,w,w*wm.height/wm.width);g.globalAlpha=1}
-function draw(){g.globalAlpha=1;g.drawImage(bg,0,0);if(mode=='count')return drawCount();
+function draw(){g.globalAlpha=1;g.drawImage(bg,0,0);if(mode=='count')return drawCount();if(mode=='final'){drawFinal();if(T-finalAt<2.5)drawBoom(T-finalAt);return}
  twinkle();
  // Ô còn thiếu ảnh không được vẽ, để khách không đoán được hình. Logo gần kín thì ô trống và viền mới hiện màu vàng cho liền hình.
  if(mode=='build'&&stage==2){if(!edgeAt&&photos.length>=lay.cells.length*.9)edgeAt=T+1;if(edgeAt)sequins(lay,smooth((T-edgeAt)/2),true)}
  const mv=[];g.save();if(lay.clip)g.clip(lay.clip);for(const p of photos)if(!p.spotting&&p.to)(T<p.t0+p.d?mv.push(p):tile(p,p));g.restore();
  for(const t of dups)tile(t.p,t);for(const p of mv)tile(p,p);g.globalAlpha=1;
  const s=(T-flash)/1.6;if(mode=='build'&&s>0&&s<1){g.save();const q=new Path2D();if(lay.clip)g.clip(lay.clip);else{for(const c of lay.cells)q.rect(c.x-c.s/2,c.y-c.s/2,c.s,c.s);g.clip(q)}const x=-W*.3+s*W*1.6,l=g.createLinearGradient(x-W*.15,0,x+W*.15,H*.2);l.addColorStop(0,'#fff0');l.addColorStop(.5,'#fff3d0cc');l.addColorStop(1,'#fff0');g.fillStyle=l;g.fillRect(0,0,W,H);g.restore()}
-  if(mode=='final'){drawFinal();if(T-finalAt<2.5)drawBoom(T-finalAt)}
- if(spot){const u=T-spot.t0,a=smooth(u/.6),o=smooth((spot.d+.6-u)/.35);g.fillStyle=`rgba(8,6,2,${.72*a*o})`;g.fillRect(0,0,W,H);
+  if(spot){const u=T-spot.t0,a=smooth(u/.6),o=smooth((spot.d+.6-u)/.35);g.fillStyle=`rgba(8,6,2,${.72*a*o})`;g.fillRect(0,0,W,H);
   spot.ps.forEach((p,i)=>{const e=ease(clamp((u-i*.12)/.7)),b=p.box,z=(.35+.65*e)*(1-(1-o)*.5),w=b.w*z,h=b.h*z,f=p.from,x=f?f.x+(b.x-f.x)*e:b.x,y=f?f.y+(b.y-f.y)*e:b.y+(1-e)*H*.9,m=Math.max(4,W*.004);g.globalAlpha=o;g.fillStyle=GOLD;g.fillRect(x-w/2-m,y-h/2-m,w+2*m,h+2*m);g.drawImage(p.big||p.thumb,x-w/2,y-h/2,w,h);p.f=p.to={x:b.x,y:b.y,s:Math.min(b.w,b.h)*.5,a:1};p.t0=T-1;p.d=.5;p.arc=p.spin=0});g.globalAlpha=1}
 }
-// Phần nhòe rất nặng nên chỉ vẽ một lần rồi dùng lại
-let glow=null;
-function makeGlow(path){const{ww,wy,wh}=finalBox(),back=mk(W,H),edge=mk(W,H),b=back.getContext('2d'),e=edge.getContext('2d');
- b.globalAlpha=.8;b.filter=`blur(${H*.03|0}px)`;b.fillStyle='#080602';b.fillRect(W/2-ww*.53,wy-wh*.15,ww*1.06,wh*1.3);
- e.strokeStyle=GOLD;e.lineWidth=Math.max(2,H*.004);e.lineJoin='round';e.shadowColor='#ffcf63';e.shadowBlur=H*.025;e.stroke(path);return{back,edge}}
-function drawFinal(){const u=T-finalAt-LOGO_AT;if(u<=0)return;const a=smooth(u/.45),{hh,top,ww,wy,wh}=finalBox(),path=toPath(logoPolys(W/2,top,hh));
- // lớp tối, có vệt sáng đi qua để mọi ảnh đều được nhìn thấy
- const x=shade.getContext('2d'),w=shade.width,h=shade.height;x.globalCompositeOperation='source-over';x.clearRect(0,0,w,h);x.fillStyle='rgba(8,6,2,.86)';x.fillRect(0,0,w,h);
- if(u>4){x.globalCompositeOperation='destination-out';const v=u-4;for(const f of[0,Math.PI]){const px=w*(.5+.46*Math.cos(v*.35+f)),py=h*(.5+.42*Math.sin(v*.35+f)),q=x.createRadialGradient(px,py,0,px,py,h*.3);q.addColorStop(0,`rgba(0,0,0,${.75*smooth(v/2)})`);q.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=q;x.fillRect(0,0,w,h)}}
- const out=new Path2D();out.rect(0,0,W,H);out.addPath(path);g.save();g.clip(out,'evenodd');g.globalAlpha=a;g.drawImage(shade,0,0,W,H);g.restore();
- if(!glow)glow=makeGlow(path);g.globalAlpha=a;g.drawImage(glow.back,0,0);g.globalAlpha=1;
- g.save();g.clip(path);g.globalAlpha=a*.42;g.fillStyle=GOLD;g.fillRect(0,0,W,H);const s=(u%7)/1.6;if(s>0&&s<1){g.globalAlpha=1;const X=W*.1+s*W*.8,l=g.createLinearGradient(X-W*.08,0,X+W*.08,H*.1);l.addColorStop(0,'#fff0');l.addColorStop(.5,'#fff8e0b0');l.addColorStop(1,'#fff0');g.fillStyle=l;g.fillRect(0,0,W,H)}g.restore();
- g.globalAlpha=a;g.drawImage(glow.edge,0,0);g.globalAlpha=1;
- wordmark(W/2,wy,ww,smooth((u-.15)/.5));
- if(u<.6){g.globalAlpha=.5*(1-u/.6);g.fillStyle='#fff3cf';g.fillRect(0,0,W,H);g.globalAlpha=1}
- for(const c of confetti){const y=c.y+(T-finalAt-LOGO_AT)*c.v;if(y<-20||y>H+20)continue;const f=Math.cos(T*c.q+c.p);g.fillStyle=f>0?'#f7dfa5':'#b98a2e';g.fillRect(c.x+Math.sin(T+c.p)*W*.01,y,c.w,c.w*1.8*Math.abs(f)+1)}}
+// ---- Backled: ảnh hoặc video của YEP; chưa có thì dùng hình tạm
+let back=null,backEl=null,backState='',tempBack=null;
+async function setBack(m){const id=m.id;backState='đang tải '+m.name;setBack.id=id;const stale=()=>setBack.id!=id;
+ try{let el,w,h;if(m.video){let f=m.file;if(!f)for(const u of m.urls){const x=await fetch(u);if(x.ok){f=await x.blob();break}}if(!f)throw Error('tải');if(stale())return;
+   el=document.createElement('video');el.muted=el.loop=el.playsInline=true;el.preload='auto';el.src=URL.createObjectURL(f);await new Promise((ok,no)=>{el.onloadeddata=ok;el.onerror=()=>no(Error('video'))});w=el.videoWidth;h=el.videoHeight;if(!w)throw Error('video')}
+  else{el=m.file?await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(m.file)}):await fromUrls(m.urls);w=el.naturalWidth;h=el.naturalHeight}
+  if(stale())return;const old=back;back={el,w,h,video:!!m.video,name:m.name};hideSharp();if(old?.video){old.el.pause();URL.revokeObjectURL(old.el.src)}if(mode=='final'&&back.video)el.play().catch(()=>{});backState=''}
+ catch(e){if(stale())return;backState=e.message=='video'?`Chrome không đọc được ${m.name}, hãy xuất lại MP4 (H.264)`:`không tải được ${m.name}, sẽ thử lại`;if(e.message!='video')tell({backbad:1})}}
+function makeTemp(){const c=mk(W,H),x=c.getContext('2d');x.drawImage(bg,0,0);if(rays){x.globalAlpha=.55;const R=W*.7;x.drawImage(rays,W/2-R,H*.42-R,R*2,R*2);x.globalAlpha=1}
+ x.textAlign='center';const line=(t,y,size)=>{x.font=`${size|0}px YepNum`;const f=x.createLinearGradient(0,y-size*.75,0,y);[[0,'#fffbe8'],[.3,'#f7dfa5'],[.52,'#c98f2e'],[.58,'#fff0bd'],[1,'#b07a24']].forEach(q=>f.addColorStop(...q));x.save();x.shadowColor='#ffb52e';x.shadowBlur=size*.18;x.fillStyle='#7a4e12';x.fillText(t,W/2,y+size*.03);x.restore();x.fillStyle=f;x.fillText(t,W/2,y)};
+ line('YEAR END PARTY',H*.4,W*.088);line('2027',H*.72,W*.17);if(wm.complete&&wm.width){const w=W*.24;x.drawImage(wm,W/2-w/2,H*.82,w,w*wm.height/wm.width)}return c}
+// Gần đúng tỷ lệ LED thì phủ kín, lệch nhiều thì giữ nguyên hình và chừa viền đen
+const fills=()=>Math.abs(back.w/back.h/(16/9)-1)<.04;
+function drawBack(z){g.fillStyle='#000';g.fillRect(0,0,W,H);if(!back){tempBack=tempBack||makeTemp();const w=W*z,h=H*z;g.drawImage(tempBack,(W-w)/2,(H-h)/2,w,h);return}
+ const k=(fills()?Math.max(W/back.w,H/back.h):Math.min(W/back.w,H/back.h))*z,w=back.w*k,h=back.h*k;g.drawImage(back.el,(W-w)/2,(H-h)/2,w,h)}
+// Máy yếu bị giảm độ nét: khi hiệu ứng xong thì đặt thẳng file backled lên trên cho nét
+function hideSharp(){if(backEl){backEl.remove();backEl=null}}
+function sharp(u){if(u<9||quality==1||!back||backEl)return;backEl=back.el;Object.assign(backEl.style,{position:'fixed',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:cv.style.width,height:cv.style.height,objectFit:fills()?'cover':'contain',background:'#000'});document.body.append(backEl)}
+function drawFinal(){const u=T-finalAt-LOGO_AT;if(u>0)drawBack(1+.1*Math.exp(-u*1.6));
+ else if(u>-1.2){const a=smooth((u+1.2)/1.2),k=H*(.5+a*.9);g.globalCompositeOperation='lighter';g.globalAlpha=a;g.drawImage(glowDot,W/2-k,H/2-k,k*2,k*2);g.globalAlpha=1;g.globalCompositeOperation='source-over'}
+ // Ảnh lật mở từ giữa ra ngoài
+ if(u<1.8){const one=(p,t)=>{const q=pose(t);if(q.a<.01)return;const k=u<=0?0:clamp((u-Math.hypot(q.x-W/2,q.y-H/2)/W*1.5)/.65);if(k>=1)return;const sh=u<0?Math.max(0,u+.5)*2*W*.0016:0,x=q.x+(q.x-W/2)*.3*k*k+Math.sin(T*70+q.x)*sh,y=q.y+(q.y-H/2)*.3*k*k+Math.cos(T*63+q.y)*sh;
+   g.globalAlpha=q.a*(1-k*k*k);g.save();g.translate(x,y);if(q.r||k)g.rotate(q.r+k*.35*(q.x<W/2?-1:1));g.scale(Math.max(.02,Math.cos(k*Math.PI/2)),1+k*.15);g.drawImage(p.thumb,-q.s/2,-q.s/2,q.s,q.s);g.restore()};
+  for(const p of photos)if(p.to)one(p,p);for(const t of dups)one(t.p,t);g.globalAlpha=1}
+ if(u<=0)return;
+ if(u<2){for(const[o,w]of[[0,.03],[.15,.012]]){const v=clamp((u-o)/1.4);if(u>o)ring((1-Math.pow(1-v,3))*W*.7,(1-v)*.8,H*w*(1-v)+1)}sparks(91,150,u,1.3,1.9)}
+ if(u<.7){g.globalAlpha=.75*Math.pow(1-u/.7,2);g.fillStyle='#fff3cf';g.fillRect(0,0,W,H);g.globalAlpha=1}
+ for(const c of confetti){const y=c.y+(T-finalAt-LOGO_AT)*c.v;if(y<-20||y>H+20)continue;const f=Math.cos(T*c.q+c.p);g.fillStyle=f>0?'#f7dfa5':'#b98a2e';g.fillRect(c.x+Math.sin(T+c.p)*W*.01,y,c.w,c.w*1.8*Math.abs(f)+1)}
+ sharp(u)}
 
 /* ---------- đếm ngược 5-4-3-2-1: ảnh xoáy quanh số vàng, hút vào giữa rồi nổ ra ---------- */
 const GATHER=1,BEATS=5,BOOM=GATHER+BEATS,LOGO_AT=3,ANT=.15; // giây; file tiếng SCORE được dựng đúng theo các mốc này. ANT: số lao vào trước để chạm đích đúng nhịp
@@ -293,7 +305,7 @@ const MUSIC='T2dnUwACAAAAAAAAAABeLIqoAAAAALplJawBE09wdXNIZWFkAQI4AYC7AAAAAABPZ2d
 const NAMES=['2027','MONT','Logo'];
 const boss=window.opener||(window.parent!=window?window.parent:null);
 const tell=m=>boss&&boss.postMessage({yep:1,...m},'*');
-const CMD={demo:()=>demo(),stage:m=>setStage(m.n,true),auto(){auto=true;if(mode!='build')setStage(2)},final:m=>startFinal(m),pause(){paused=!paused},hide:hideLast,hold(m){hold=m.n},every(m){every=m.n;dueAt=0;if(!spot)nextAt=Math.min(nextAt,T+1)},flush,files:m=>addFiles(m.list),remove:m=>removeName(m.name),reset};
+const CMD={demo:()=>demo(),stage:m=>setStage(m.n,true),auto(){auto=true;if(mode!='build')setStage(2)},final:m=>startFinal(m),show:showBack,backled:m=>setBack(m),pause(){paused=!paused},hide:hideLast,hold(m){hold=m.n},every(m){every=m.n;dueAt=0;if(!spot)nextAt=Math.min(nextAt,T+1)},flush,files:m=>addFiles(m.list),remove:m=>removeName(m.name),reset};
 function step(dt){if(syncAt){dt=Math.max(0,syncStep())}T+=dt;update()}
 let prev=0,sentAt=-9,snapAt=-9;
 // Máy yếu: tự hạ độ nét khi không kịp vẽ; nếu hạ mà không nhanh hơn thì trả lại
@@ -303,7 +315,7 @@ function watchSpeed(ms){if(settled||mode!='build'||ms>600||T<5)return;fSum+=ms;f
 function frame(n){watchSpeed(n-prev);step(Math.min(.1,(n-prev)/1000));prev=n;covered=false;draw();if(T-sentAt>.25){sentAt=T;status()}requestAnimationFrame(frame)}
 function backup(){const now=performance.now();if(now-prev<350)return;let el=Math.min(3000,now-prev)/1000;prev=now;covered=true;while(el>0){step(Math.min(.1,el));el-=.1;if(syncAt)break}if(now-drawnAt>500){drawnAt=now;draw()}if(T-sentAt>.25){sentAt=T;status()}}
 let covered=false,drawnAt=0;
-function status(){tell({status:{covered,n:photos.length,wait:waiting(),gap:fast?0:gap(),mode,stage,auto,paused,isDemo,quality,left:stage<2?lay.cells.length-photos.length:0}});
+function status(){tell({status:{covered,back:back?.name||'',backState,n:photos.length,wait:waiting(),gap:fast?0:gap(),mode,stage,auto,paused,isDemo,quality,left:stage<2?lay.cells.length-photos.length:0}});
  if(T-snapAt>.5){snapAt=T;createImageBitmap(cv,{resizeWidth:640,resizeHeight:360}).then(b=>tell({snap:b})).catch(()=>{})}}
 function startLed(){document.title='Màn LED YEP';resize();reset();numFont.load().then(()=>{document.fonts.add(numFont);makeDigits()});
  const awake=()=>navigator.wakeLock?.request('screen').catch(()=>{});awake();document.addEventListener('visibilitychange',()=>document.visibilityState=='visible'&&awake());addEventListener('resize',resize);
@@ -321,28 +333,34 @@ function startCtl(){let led=null,st=null,seen=-1e9,src=null,scanning=false,note=
  function show(){const rm=remote();if(rm)st=far.st;const on=!!live()||rm,l=[];document.querySelectorAll('[data-need]').forEach(b=>b.disabled=!on);
   $('bOpen').textContent=rm?'Đang điều khiển màn LED trong OBS':on?'Màn LED đang mở':'Mở màn LED';$('bOpen').disabled=on;$('holdV').textContent=$('hold').value.replace('.',',');for(const k of['vol','bgm','fx'])$(k+'V').textContent=$(k).value;{const x=+$('sync').value;$('syncV').textContent=x?`hình ${x>0?'sớm':'muộn'} hơn ${Math.abs(x)} ms`:'không chỉnh'}$('bMusic').textContent=(rm?far.wantMusic:wantMusic)?'Tắt nhạc nền':'Bật nhạc nền';$('everyV').textContent=$('every').value;
   if(!on)l.push(st?'Mất kết nối với màn LED. Có thể cửa sổ LED đã bị đóng.':'Chưa mở màn LED');
-  else if(st){l.push(`Đã lên tường: ${st.n} ảnh`,`Đang chờ: ${st.wait} ảnh${st.wait>1&&st.gap?`, khoảng ${Math.round(st.gap)} giây một ảnh`:''}`,st.mode=='final'?'Đang hiện: màn mở logo':st.mode=='count'?'Đang đếm ngược':`Đang ghép: ${NAMES[st.stage]}${st.auto&&st.left>0?`, còn ${st.left} ảnh nữa thì đủ hình`:''}`);
+  else if(st){l.push(`Đã lên tường: ${st.n} ảnh`,`Đang chờ: ${st.wait} ảnh${st.wait>1&&st.gap?`, khoảng ${Math.round(st.gap)} giây một ảnh`:''}`,st.mode=='final'?'Đang hiện: backled':st.mode=='count'?'Đang đếm ngược':`Đang ghép: ${NAMES[st.stage]}${st.auto&&st.left>0?`, còn ${st.left} ảnh nữa thì đủ hình`:''}`);
+   l.push('Backled: '+(st.backState||st.back||'chưa có file, đang dùng hình tạm'));
    document.querySelectorAll('[data-stage]').forEach(b=>b.classList.toggle('on',st.mode=='build'&&+b.dataset.stage==st.stage));$('bAuto').classList.toggle('on',st.auto);$('bPause').textContent=st.paused?'Chạy tiếp':'Tạm dừng'}
   if(on&&st?.covered)l.push('Màn LED đang bị che kín hoặc thu nhỏ. Ảnh và nhạc vẫn chạy, nhưng hình đưa sang OBS/vMix có thể đứng.');if(on&&st?.quality<1)l.push('Máy chạy nặng, đã tự giảm độ nét');if(rm)l.splice(0,l.length,...far.lines,...(note&&!note.includes('Mở màn LED')?[note]:[]));else if(note)l.push(note);if(on&&!rm&&src?.every>60000&&!scanning){const x=Math.max(0,nextScan-performance.now())/1000;l.push(x>60?`Lần kiểm tra tới: ${Math.ceil(x/60)} phút nữa`:`Lần kiểm tra tới: ${Math.ceil(x)} giây nữa`)}const lost=[...bad].filter(b=>b[1]>=1&&!sent.has(b[0])).map(b=>b[0]);if(lost.length)l.push('Chưa tải được, vẫn đang thử lại: '+lost.join(', '));
   $('stat').replaceChildren(...l.map(t=>{const d=document.createElement('div');d.textContent=t;return d}))}
  addEventListener('message',e=>{const m=e.data;if(!m?.yep||!e.source||(e.source!=led&&live()))return;led=e.source;seen=performance.now();
-  if(m.hello){send('hold',{n:+$('hold').value});send('every',{n:+$('every').value});if(sent.size)send('files',{list:[...sent].filter(f=>!hidden.has(f[0])).map(([name,f])=>({...f,name,direct:shown.has(name)}))})}
+  if(m.hello){send('hold',{n:+$('hold').value});send('every',{n:+$('every').value});if(backMsg)send('backled',backMsg);if(sent.size)send('files',{list:[...sent].filter(f=>!hidden.has(f[0])).map(([name,f])=>({...f,name,direct:shown.has(name)}))})}
   if(m.status){st=m.status;show()}if(m.hidden)hidden.add(m.hidden);
-  if(m.bad){bad.set(m.bad,(bad.get(m.bad)||0)+1);sent.delete(m.bad);nextScan=Math.min(nextScan,performance.now()+30000)}if(m.up)shown.add(m.up);if(m.counting)acked=m.counting;if(m.sfx)ping(m.sfx);if(m.key)press(m.key);
+  if(m.bad){bad.set(m.bad,(bad.get(m.bad)||0)+1);sent.delete(m.bad);nextScan=Math.min(nextScan,performance.now()+30000)}if(m.up)shown.add(m.up);if(m.counting)acked=m.counting;if(m.backbad&&backMsg?.urls){backMsg=null;nextScan=Math.min(nextScan,performance.now()+30000)}if(m.sfx)ping(m.sfx);if(m.key)press(m.key);
   if(m.snap){$('view').getContext('2d').drawImage(m.snap,0,0);m.snap.close()}});
+ // File tên "backled..." trong folder là màn mở cuối, không đưa lên tường. File chọn tay được ưu tiên.
+ let backMsg=null;const isBack=n=>/^\s*backled/i.test(n);
+ const useBack=async b=>{if(!b||backMsg?.id==b.id||backMsg?.id.startsWith('tay'))return;try{const x=await b.get();backMsg={id:b.id,name:b.name,video:b.video,...x};send('backled',backMsg)}catch(e){}};
+ $('backFile').onchange=()=>{const f=$('backFile').files[0];if(f){backMsg={id:'tay'+Date.now(),name:f.name,video:f.type.startsWith('video/'),file:f};send('backled',backMsg)}$('backFile').value=''};
  // Ảnh trên máy hoặc USB
- const local=d=>({id:'local:'+d.name,label:'folder '+d.name,every:5000,async list(){const o=[];for await(const[name,h]of d.entries())if(h.kind=='file'&&/\.(jpe?g|png|webp)$/i.test(name))o.push({name,get:async()=>({file:await h.getFile()})});return o.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))}});
+ const local=d=>({id:'local:'+d.name,label:'folder '+d.name,every:5000,async list(){const o=[];this.back=null;for await(const[name,h]of d.entries())if(h.kind=='file'&&isBack(name)&&/\.(jpe?g|png|webp|mp4|webm|mov)$/i.test(name)){const f=await h.getFile();this.back={id:name+f.lastModified+f.size,name,video:/\.(mp4|webm|mov)$/i.test(name),get:async()=>({file:f})}}else if(h.kind=='file'&&/\.(jpe?g|png|webp)$/i.test(name))o.push({name,get:async()=>({file:await h.getFile()})});return o.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}))}});
  // Google Drive: chỉ đọc danh sách, ảnh lấy bản thu nhỏ 1200px
  const API='https://www.googleapis.com/drive/v3/files';
- const drive=(id,key)=>({id:'drive:'+id,label:'Google Drive',every:300000,async list(){const o=[],names=new Set();let page='',subs=0;do{const q=new URLSearchParams({key,q:`'${id}' in parents and trashed=false`,fields:'nextPageToken,files(id,name,mimeType,size,thumbnailLink)',orderBy:'createdTime',pageSize:'1000',supportsAllDrives:'true',includeItemsFromAllDrives:'true'});if(page)q.set('pageToken',page);
+ const drive=(id,key)=>({id:'drive:'+id,label:'Google Drive',every:300000,async list(){const o=[],names=new Set();this.back=null;let page='',subs=0;do{const q=new URLSearchParams({key,q:`'${id}' in parents and trashed=false`,fields:'nextPageToken,files(id,name,mimeType,size,modifiedTime,thumbnailLink)',orderBy:'createdTime',pageSize:'1000',supportsAllDrives:'true',includeItemsFromAllDrives:'true'});if(page)q.set('pageToken',page);
    const res=await fetch(API+'?'+q,{cache:'no-store',signal:AbortSignal.timeout(15000)}),j=await res.json();if(!res.ok)throw Object.assign(Error(j.error?.message||''),{code:res.status});
-   for(const f of j.files){if(f.mimeType.endsWith('.folder')){subs++;continue}if(!f.mimeType.startsWith('image/'))continue;const name=names.has(f.name)?f.name+' #'+f.id:f.name;names.add(name);
+   for(const f of j.files){if(f.mimeType.endsWith('.folder')){subs++;continue}if(isBack(f.name)&&/^(image|video)\//.test(f.mimeType)){const video=f.mimeType.startsWith('video/'),raw=`${API}/${f.id}?alt=media&key=${encodeURIComponent(key)}`;this.back={id:f.id+f.modifiedTime,name:f.name,video,get:async()=>({urls:video?[raw]:[`https://lh3.googleusercontent.com/d/${f.id}=w1920`,raw]})};continue}
+    if(!f.mimeType.startsWith('image/'))continue;const name=names.has(f.name)?f.name+' #'+f.id:f.name;names.add(name);
     const urls=[`https://lh3.googleusercontent.com/d/${f.id}=w1200`];if(f.thumbnailLink)urls.push(f.thumbnailLink.replace(/=s\d+[^=]*$/,'=s1200'));if(/jpeg|png|webp/.test(f.mimeType)&&+f.size<12e6)urls.push(`${API}/${f.id}?alt=media&key=${encodeURIComponent(key)}`);o.push({name,get:async()=>({urls})})}page=j.nextPageToken}while(page);
-   this.warn=o.length?'':subs?`Folder này chỉ có ${subs} folder con. Hãy dán link folder chứa ảnh trực tiếp.`:'Chưa thấy ảnh. Nếu folder đã có ảnh, kiểm tra quyền chia sẻ "Bất kỳ ai có đường liên kết".';return o}});
+   this.warn=o.length||this.back?'':subs?`Folder này chỉ có ${subs} folder con. Hãy dán link folder chứa ảnh trực tiếp.`:'Chưa thấy ảnh. Nếu folder đã có ảnh, kiểm tra quyền chia sẻ "Bất kỳ ai có đường liên kết".';return o}});
  const why=e=>e.code==400?'API key không đúng':e.code==403?'Google từ chối API key. Kiểm tra đã bật Google Drive API và giới hạn website của key.':e.code==404?'Không mở được folder. Kiểm tra link và quyền "Bất kỳ ai có đường liên kết".':e.code==429?'Google tạm giới hạn lượt đọc, đang thử lại':'Mất kết nối tới nguồn ảnh, đang thử lại. Ảnh đã lên vẫn chiếu bình thường.';
  async function scan(force){if(!src||scanning||!live()||(!force&&performance.now()<nextScan))return;scanning=true;const d=src;try{const found=await d.list(),have=new Set(found.map(f=>f.name)),list=[];
    for(const f of found)if(!sent.has(f.name))try{list.push({name:f.name,direct:shown.has(f.name),...await f.get()})}catch(e){}
-   if(d==src){for(const{name,file,urls}of list)sent.set(name,{file,urls,from:d.id});if(list.length)send('files',{list});
+   if(d==src){useBack(d.back);for(const{name,file,urls}of list)sent.set(name,{file,urls,from:d.id});if(list.length)send('files',{list});
     if(found.length)for(const[n,f]of[...sent])if(f.from==d.id&&!have.has(n)){sent.delete(n);hidden.delete(n);bad.delete(n);send('remove',{name:n})}
     note=d.warn||'Đang theo dõi '+d.label}nextScan=performance.now()+d.every}catch(e){if(d==src)note=why(e);nextScan=performance.now()+Math.min(d.every,30000)}scanning=false;show()}
  const forget=()=>{src=null;note='';sent.clear();shown.clear();hidden.clear();bad.clear()};
@@ -393,17 +411,17 @@ function startCtl(){let led=null,st=null,seen=-1e9,src=null,scanning=false,note=
   sound(){if(cur)return hush();play();$('bSound').textContent='Dừng âm thanh'},
   reset(){if(!LIVE&&!confirm('Xóa hết ảnh trên LED và bắt đầu lại?'))return;const s=src;forget();send('reset');hush();if(s)watch(s)},
   demo(){if(!LIVE&&st&&!st.isDemo&&st.n&&!confirm('Chạy demo sẽ xóa ảnh thật đang có trên LED. Vẫn chạy?'))return;forget();hush();send('demo')},
-  final(){finale()},auto:()=>send('auto'),pause:()=>send('pause'),hide:()=>send('hide'),stage(n){hush();send('stage',{n})}};
+  final(){finale()},show:()=>send('show'),back(){$('backFile').click()},auto:()=>send('auto'),pause:()=>send('pause'),hide:()=>send('hide'),stage(n){hush();send('stage',{n})}};
  try{bc=new BroadcastChannel('yep-led')}catch(e){}
  const remote=()=>!LIVE&&!live()&&performance.now()-farAt<4000,SL=['hold','every','bgm','fx','vol','sync'];
  function run(k,n){if(!remote()||['open','copy','obs','edit','save','cancel','forget'].includes(k))return act[k](n);
-  if(k=='dir'||k=='pick'){note='Khi chạy trong OBS thì không chọn được file trên máy';return show()}
+  if(k=='dir'||k=='pick'||k=='back'){note=k=='back'?'Trong OBS, hãy bỏ file tên "backled" vào folder Drive':'Khi chạy trong OBS thì không chọn được file trên máy';return show()}
   if((k=='reset'||k=='demo')&&!confirm(k=='reset'?'Xóa hết ảnh trên LED và bắt đầu lại?':'Chạy demo sẽ xóa ảnh đang có trên LED. Vẫn chạy?'))return;
   bc.postMessage({run:k,n:k=='drive'?n||creds:n})}
  if(bc)bc.onmessage=e=>{const m=e.data;if(LIVE){if(m.run&&Object.hasOwn(act,m.run))act[m.run](m.n);else if(SL.includes(m.set)){$(m.set).value=m.v;$(m.set).oninput()}}
   else if(m.far){far=m;farAt=performance.now();if(remote()){for(const q of SL)if(document.activeElement!=$(q))$(q).value=m.sl[q];show();const im=new Image();im.onload=()=>$('view').getContext('2d').drawImage(im,0,0);im.src=m.pic}}};
  if(LIVE&&bc)setInterval(()=>{let pic='';try{pic=$('view').toDataURL('image/jpeg',.6)}catch(e){}bc.postMessage({far:1,st,lines:[...$('stat').children].map(d=>d.textContent),pic,wantMusic,sl:Object.fromEntries(SL.map(q=>[q,$(q).value]))})},1000);
- for(const[id,k]of[['bOpen','open'],['bDir','dir'],['bDrive','drive'],['bEdit','edit'],['bEdit2','edit'],['bSave','save'],['bCancel','cancel'],['bForget','forget'],['bCopy','copy'],['bObs','obs'],['bSound','sound'],['bMusic','music'],['bPick','pick'],['bNow','now'],['bFlush','flush'],['bReset','reset'],['bDemo','demo'],['bFinal','final'],['bAuto','auto'],['bPause','pause'],['bHide','hide']])$(id).onclick=()=>run(k);
+ for(const[id,k]of[['bOpen','open'],['bDir','dir'],['bDrive','drive'],['bEdit','edit'],['bEdit2','edit'],['bSave','save'],['bCancel','cancel'],['bForget','forget'],['bCopy','copy'],['bObs','obs'],['bSound','sound'],['bMusic','music'],['bPick','pick'],['bNow','now'],['bFlush','flush'],['bReset','reset'],['bDemo','demo'],['bFinal','final'],['bShow','show'],['bBack','back'],['bAuto','auto'],['bPause','pause'],['bHide','hide']])$(id).onclick=()=>run(k);
  document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>run('stage',+b.dataset.stage));
  document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.blur()));
  const far_=k=>{if(remote())bc.postMessage({set:k,v:$(k).value})};
@@ -411,7 +429,7 @@ function startCtl(){let led=null,st=null,seen=-1e9,src=null,scanning=false,note=
  $('every').oninput=()=>{far_('every');send('every',{n:+$('every').value});show()};
  for(const[k,q]of[['vol',1],['fx',1],['bgm',.6]])$(k).oninput=()=>{const n={vol,fx,bgm}[k];if(n)n.gain.value=$(k).value/100*q;far_(k);show()};
  $('sync').oninput=()=>{far_('sync');show()};
- const press=k=>{const m={' ':'final',a:'auto',p:'pause',x:'hide',m:'music'}[k];if(m)run(m);else if(['1','2','3'].includes(k))run('stage',+k-1)};
+ const press=k=>{const m={' ':'final',a:'auto',p:'pause',x:'hide',m:'music',b:'show'}[k];if(m)run(m);else if(['1','2','3'].includes(k))run('stage',+k-1)};
  addEventListener('keydown',e=>{if(/text|password/.test(e.target.type)||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!(live()||remote()))return;if(e.key==' '){if(document.activeElement.tagName=='BUTTON')return;e.preventDefault()}press(e.key.toLowerCase())});
  const h=new URLSearchParams(location.hash.slice(1).replace(/^live&?/,''));let saved={};try{saved=JSON.parse(localStorage.yep||'{}')}catch(e){}
  if(LIVE){const f=document.createElement('iframe');f.id='frame';f.allow='autoplay; fullscreen';f.src=location.href.split('#')[0]+'#led';document.body.append(f);led=f.contentWindow;seen=performance.now();audio();music();document.title='Màn LED YEP (OBS)'}
